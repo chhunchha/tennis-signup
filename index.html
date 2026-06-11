@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tennis Practice Signup</title>
+<style>
+  :root {
+    --green: #2e7d32;
+    --green-dark: #1b5e20;
+    --bg: #f4f6f4;
+    --card: #ffffff;
+    --line: #e3e8e3;
+    --text: #1c2620;
+    --muted: #6b7770;
+    --red: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    background: var(--green);
+    color: #fff;
+    padding: 20px 16px;
+    text-align: center;
+  }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; opacity: .9; font-size: 13px; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+
+  .me {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .me label { font-weight: 600; font-size: 14px; }
+  select, button { font-size: 15px; }
+  select {
+    flex: 1;
+    min-width: 160px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.03);
+  }
+  .card .when { font-size: 17px; font-weight: 700; }
+  .card .where { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .card .notes { font-size: 13px; color: var(--muted); margin-top: 6px; font-style: italic; }
+
+  .count {
+    display: inline-block;
+    margin-top: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--green-dark);
+  }
+  .attendees { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .attendees li {
+    background: #eaf3ea;
+    color: var(--green-dark);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 13px;
+  }
+  .attendees li .lvl { color: var(--muted); font-size: 11px; }
+  .empty { color: var(--muted); font-size: 13px; margin-top: 8px; }
+
+  .actions { display: flex; gap: 8px; margin-top: 14px; }
+  button {
+    flex: 1;
+    padding: 11px;
+    border: none;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .in { background: var(--green); color: #fff; }
+  .in.active { box-shadow: inset 0 0 0 3px var(--green-dark); }
+  .out { background: #f0eeee; color: var(--red); }
+  .out.active { box-shadow: inset 0 0 0 3px var(--red); }
+  button:disabled { opacity: .5; cursor: default; }
+
+  .status { text-align: center; color: var(--muted); padding: 24px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    background: #222; color: #fff; padding: 10px 16px; border-radius: 8px;
+    font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  .toast.show { opacity: .95; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎾 Tennis Practice Signup</h1>
+  <p>Pick your name, then tap a session to join.</p>
+</header>
+
+<main>
+  <div class="me">
+    <label for="who">I am:</label>
+    <select id="who"><option value="">— select your name —</option></select>
+  </div>
+  <div id="sessions"><div class="status">Loading sessions…</div></div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ⬇️ PASTE your Apps Script Web App URL here (ends with /exec)
+  const API_URL = "https://script.google.com/macros/s/AKfycbyXZouJ-Eg5pbV627-oYL1T304KdojFNvDu5WEEkciy1cHSZcsm3ntWbXdgqO8az0M/exec";
+
+  const WHO_KEY = "tennis_who";
+  let state = { roster: [], sessions: [] };
+
+  const $ = (s) => document.querySelector(s);
+  const sessionsEl = $("#sessions");
+  const whoEl = $("#who");
+  const toastEl = $("#toast");
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+  }
+
+  async function load() {
+    try {
+      const res = await fetch(API_URL);
+      state = await res.json();
+      render();
+    } catch (err) {
+      sessionsEl.innerHTML = '<div class="status">Could not load. Check the API URL.</div>';
+    }
+  }
+
+  function render() {
+    // roster dropdown
+    const saved = localStorage.getItem(WHO_KEY) || "";
+    whoEl.innerHTML = '<option value="">— select your name —</option>' +
+      state.roster.map((p) => `<option value="${esc(p.name)}"${p.name===saved?" selected":""}>${esc(p.name)}${p.level?` (${esc(p.level)})`:""}</option>`).join("");
+
+    if (!state.sessions || state.sessions.length === 0) {
+      sessionsEl.innerHTML = '<div class="status">No upcoming sessions yet. Check back soon!</div>';
+      return;
+    }
+
+    const me = whoEl.value;
+    sessionsEl.innerHTML = state.sessions.map((s) => {
+      const iAmIn = me && s.attendees.some((a) => a.name === me);
+      const full = s.max != null && s.attendees.length >= s.max && !iAmIn;
+      const list = s.attendees.length
+        ? `<ul class="attendees">${s.attendees.map((a) => `<li>${esc(a.name)}${a.level?` <span class="lvl">${esc(a.level)}</span>`:""}</li>`).join("")}</ul>`
+        : `<div class="empty">No one signed up yet — be the first!</div>`;
+      const cap = s.max != null ? ` / ${s.max}` : "";
+      return `
+        <div class="card">
+          <div class="when">${esc(s.date)}${s.time?` · ${esc(s.time)}`:""}</div>
+          <div class="where">📍 ${esc(s.place || "TBD")}</div>
+          ${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ""}
+          <span class="count">${s.attendees.length}${cap} in</span>
+          ${list}
+          <div class="actions">
+            <button class="in${iAmIn?" active":""}" data-id="${esc(s.id)}" data-status="in" ${full?"disabled":""}>${iAmIn?"✓ I'm in":(full?"Full":"I'm in")}</button>
+            <button class="out${(me && !iAmIn)?" active":""}" data-id="${esc(s.id)}" data-status="out">Can't make it</button>
+          </div>
+        </div>`;
+    }).join("");
+
+    sessionsEl.querySelectorAll("button[data-id]").forEach((btn) => {
+      btn.addEventListener("click", () => rsvp(btn.dataset.id, btn.dataset.status));
+    });
+  }
+
+  async function rsvp(sessionId, status) {
+    const me = whoEl.value;
+    if (!me) { toast("Pick your name first ☝️"); return; }
+    sessionsEl.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" }, // avoids CORS preflight
+        body: JSON.stringify({ action: "rsvp", sessionId, name: me, status }),
+      });
+      const data = await res.json();
+      if (data.ok && data.state) {
+        state = data.state;
+        toast(status === "in" ? "You're in! 🎾" : "Marked as out");
+      } else {
+        toast(data.error || "Something went wrong");
+      }
+    } catch (err) {
+      toast("Network error — try again");
+    }
+    render();
+  }
+
+  whoEl.addEventListener("change", () => {
+    localStorage.setItem(WHO_KEY, whoEl.value);
+    render();
+  });
+
+  load();
+</script>
+</body>
+</html>
